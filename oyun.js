@@ -4,11 +4,14 @@ const v = $('v'), c = $('c'), g = c.getContext('2d');
 // ara: iki atış arası, dolum: şarjör süresi (ms). mekanik: atıştan sonra kurma karesinin [başı, sonu]
 // sesler: şarjör değiştirirken çalınanlar [ms, ses]
 const SILAH = [
-  { id: 'tabanca', ad: 'Tabanca', sarjor: 12, hasar: 22, ara: 165, dolum: 1600, sac: 1, yayil: 0, zoom: 1, tep: .55, mekanik: [0, 70], alev: .34, sesler: [[0, 'tabanca_sarjor']] },
-  { id: 'tufek', ad: 'Tüfek', sarjor: 30, hasar: 13, ara: 92, dolum: 1900, sac: 1, yayil: .012, zoom: 1, oto: true, tep: .3, mekanik: [0, 45], alev: .3, sesler: [[250, 'tufek_cikar'], [1150, 'tufek_tak']] },
-  { id: 'pompali', ad: 'Pompalı', sarjor: 6, hasar: 10, ara: 850, dolum: 2300, sac: 9, yayil: .07, zoom: 1, tep: 1.3, mekanik: [300, 520], alev: .5, atisSes: [[290, 'pompa']], sesler: [[350, 'fisek'], [700, 'fisek'], [1050, 'fisek'], [1400, 'fisek'], [1900, 'pompa']] },
-  { id: 'keskin', ad: 'Keskin nişancı', sarjor: 5, hasar: 80, ara: 1250, dolum: 2400, sac: 1, yayil: 0, zoom: 2.5, tep: 1.4, mekanik: [350, 800], alev: .5, atisSes: [[380, 'mekanizma']], sesler: [[500, 'sarjor1'], [1350, 'sarjor2'], [1850, 'mekanizma']] },
+  { id: 'tabanca', ad: 'Tabanca', sarjor: 12, hasar: 9, ara: 165, dolum: 1600, sac: 1, yayil: 0, zoom: 1, tep: .55, mekanik: [0, 70], alev: .34, sesler: [[0, 'tabanca_sarjor']] },
+  { id: 'tufek', ad: 'Tüfek', sarjor: 30, hasar: 5, ara: 92, dolum: 1900, sac: 1, yayil: .012, zoom: 1, oto: true, tep: .3, mekanik: [0, 45], alev: .3, sesler: [[250, 'tufek_cikar'], [1150, 'tufek_tak']] },
+  { id: 'pompali', ad: 'Pompalı', sarjor: 6, hasar: 4, ara: 850, dolum: 2300, sac: 9, yayil: .07, zoom: 1, tep: 1.3, mekanik: [300, 520], alev: .5, atisSes: [[290, 'pompa']], sesler: [[350, 'fisek'], [700, 'fisek'], [1050, 'fisek'], [1400, 'fisek'], [1900, 'pompa']] },
+  { id: 'keskin', ad: 'Keskin nişancı', sarjor: 5, hasar: 45, ara: 1250, dolum: 2400, sac: 1, yayil: 0, zoom: 2.5, tep: 1.4, mekanik: [350, 800], alev: .5, atisSes: [[380, 'mekanizma']], sesler: [[500, 'sarjor1'], [1350, 'sarjor2'], [1850, 'mekanizma']] },
 ];
+// ad ve can; guven: yeni hedef açmak için gereken en düşük algılama puanı.
+// Daha zayıf algılamalar yalnızca zaten açılmış hedefi takip eder, eşyalar hedef olmaz.
+const TUR = { person: ['Hedef', 100, .5], bird: ['Kuş', 40, .45], cat: ['Kedi', 60, .45], dog: ['Köpek', 80, .45], horse: ['At', 160, .5], sheep: ['Koyun', 100, .5], cow: ['İnek', 160, .5], elephant: ['Fil', 300, .55], bear: ['Ayı', 200, .55], zebra: ['Zebra', 160, .5], giraffe: ['Zürafa', 200, .5] };
 const KARE = ['dur', 'ates', 'd1', 'd2', 'd3'];
 const GORSEL = {"tabanca": {"kutu": [0.4531, 0.524, 0.7883, 1.0], "namlu": [0.5784, 0.6292]}, "tufek": {"kutu": [0.3797, 0.4125, 0.9227, 1.0], "namlu": [0.5089, 0.576]}, "pompali": {"kutu": [0.4734, 0.3865, 0.9688, 1.0], "namlu": [0.5054, 0.552]}, "keskin": {"kutu": [0.443, 0.4052, 1.125, 1.0], "namlu": [0.4916, 0.5575]}}; // her silahın kare içindeki yeri ve namlu ucu (0..1)
 let W = 1, H = 1, S = 1, D = 1, zoom = 1;
@@ -74,31 +77,32 @@ function icinde(a, b) { // a'nın ne kadarı b'nin içinde
   const x = Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x), y = Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y);
   return x <= 0 || y <= 0 ? 0 : x * y / (a.w * a.h);
 }
+const ONAY = 3; // hedef sayılmak için gereken algılama
 const ALAN = ['x', 'y', 'w', 'h'];
 function guncelle(kutular, tz) {
   const t = simdi(), cift = [];
   kutular.forEach((k, i) => hedefler.forEach(h => {
     const o = ortusme(k, h.son), d = Math.hypot(k.x + k.w / 2 - h.son.x - h.son.w / 2, (k.y + k.h / 2 - h.son.y - h.son.h / 2) * .6) / Math.max(k.w, h.son.w);
-    if (o > .15 || d < .7) cift.push([o - d * .3, i, h]);
+    if ((k.tur === 'person') === (h.tur === 'person') && (o > .15 || d < .7)) cift.push([o - d * .3, i, h]);
   }));
   cift.sort((a, b) => b[0] - a[0]);
   const kutu = new Set(), hed = new Set();
   for (const [, i, h] of cift) {
     if (kutu.has(i) || hed.has(h)) continue;
-    kutu.add(i); hed.add(h);
+    kutu.add(i); hed.add(h); if (kutular[i].guclu) h.guclu = t;
     const k = kutular[i]; if (k.kesik && icinde(k, h.son) > .7) { h.gor = t; continue; } // kesik kutu tam kutuyu bozmasın
     const dt = (tz - h.tz) / 1000;
     if (dt > .02) for (const a of ALAN) { const hz = dt < .5 ? (k[a] - h.son[a]) / dt : 0; h.hiz[a] = h.hiz[a] * .4 + (Math.abs(hz) < .06 ? 0 : hz) * .6; }
     h.son = k; h.tz = tz; h.gor = t; h.kez++;
-    if (h.kez === 2) { ton(1400, 1400, .05, .05, 'square'); ton(1900, 1900, .06, .05, 'square', .07); }
+    if (h.kez === ONAY) { ton(1400, 1400, .05, .05, 'square'); ton(1900, 1900, .06, .05, 'square', .07); }
   }
   kutular.forEach((k, i) => {
-    if (kutu.has(i) || hedefler.some(h => icinde(k, h.son) > .75 && t - h.gor < 700)) return;
-    hedefler.push({ no: ++sayac, son: k, kutu: { x: k.x, y: k.y, w: k.w, h: k.h }, hiz: { x: 0, y: 0, w: 0, h: 0 }, tz, gor: t, kez: 1, can: 100, canG: 100, oldu: 0, vur: 0 });
+    if (kutu.has(i) || !k.guclu || hedefler.some(h => icinde(k, h.son) > .75 && t - h.gor < 700)) return;
+    hedefler.push({ no: ++sayac, son: k, kutu: { x: k.x, y: k.y, w: k.w, h: k.h }, hiz: { x: 0, y: 0, w: 0, h: 0 }, tz, gor: t, kez: 1, guclu: t, tur: k.tur, ad: `${TUR[k.tur][0]} ${sayac}`, tam: TUR[k.tur][1], can: TUR[k.tur][1], canG: TUR[k.tur][1], oldu: 0, vur: 0 });
   });
-  hedefler = hedefler.filter(h => t - h.gor < 1800 && !hedefler.some(b => b.no < h.no && ortusme(b.son, h.son) > .6));
+  hedefler = hedefler.filter(h => t - h.gor < 1800 && t - h.guclu < 3000 && (h.kez >= ONAY || t - h.gor < 700) && !hedefler.some(b => b.no < h.no && ortusme(b.son, h.son) > .6));
 }
-const gorunur = h => h.kez > 1 && simdi() - h.gor < 700;
+const gorunur = h => h.kez >= ONAY && simdi() - h.gor < 700;
 
 // ---------- algılayıcı ----------
 let isci = null, dedHazir = null, mesgul = false, sonBitis = 0, sonSure = 50, sayfada = false, sira = 0, bolge = null, bolgeNo = 0, kareT = 0;
@@ -121,7 +125,7 @@ function hazirla() {
     mesaj('Hazırlanıyor…');
     try {
       await new Promise((ok, no) => {
-        isci = new Worker('dedektor.js?v=2');
+        isci = new Worker('dedektor.js?v=3');
         const z = setTimeout(() => no(Error('zaman')), 25000);
         isci.onerror = e => { clearTimeout(z); no(Error(e.message || 'worker')); };
         isci.onmessage = e => { clearTimeout(z); e.data.ready ? ok() : no(Error(e.data.error)); };
@@ -134,7 +138,7 @@ function hazirla() {
       isci?.terminate(); isci = null; sayfada = true;
       self.exports = {}; self.module = { exports: self.exports };
       await betik('vision.js'); self.exports = self.module.exports;
-      await betik('dedektor.js?v=2'); await self.Dedektor.init(model);
+      await betik('dedektor.js?v=3'); await self.Dedektor.init(model);
     }
     $('cubuk').hidden = true;
   })().catch(e => { dedHazir = null; $('cubuk').hidden = true; throw e; });
@@ -144,7 +148,7 @@ function sonucAl(liste) {
   const r = bolge, k = [];
   for (const b of liste) {
     const x1 = Math.max(0, r.x + b.x * r.w), y1 = Math.max(0, r.y + b.y * r.h), x2 = Math.min(1, r.x + (b.x + b.w) * r.w), y2 = Math.min(1, r.y + (b.y + b.h) * r.h);
-    if (x2 > x1 && y2 > y1) k.push({ x: x1, y: y1, w: x2 - x1, h: y2 - y1, kesik: bolgeNo === 1 && (b.x < .02 || b.x + b.w > .98 || b.y < .01 && W < H || b.y + b.h > .99 && W < H) });
+    if (x2 > x1 && y2 > y1) k.push({ x: x1, y: y1, w: x2 - x1, h: y2 - y1, tur: b.tur, guclu: b.guven >= TUR[b.tur][2], kesik: bolgeNo === 1 && (b.x < .02 || b.x + b.w > .98 || b.y < .01 && W < H || b.y + b.h > .99 && W < H) });
   }
   guncelle(k, kareT);
 }
@@ -228,10 +232,10 @@ function ates() {
       const b = ekrana(h.kutu), p = Math.max(4, 16 - b.w / 2);
       if (x > b.x + b.w * .06 - p && x < b.x + b.w * .94 + p && y > b.y - p && y < b.y + b.h + p && (!en || b.h > en.b.h)) en = { h, b };
     }
-    if (!en) continue;
-    const { h, b } = en, kafa = y < b.y + b.h * (b.h / b.w > 1.5 ? .17 : .32) && Math.abs(x - b.x - b.w / 2) < b.w * .32;
+    if (!en) { if (s.sac === 1 || i < 4) efekt.push({ tip: 'toz', x, y, t, omur: 300 }); continue; }
+    const { h, b } = en, kafa = h.tur === 'person' && y < b.y + b.h * (b.h / b.w > 1.5 ? .17 : .32) && Math.abs(x - b.x - b.w / 2) < b.w * .32;
     const o = top.get(h) || { d: 0, kafa: false }; o.d += s.hasar * (kafa ? 2 : 1); o.kafa ||= kafa; top.set(h, o);
-    efekt.push({ tip: 'vurus', x, y, t, omur: 260 });
+    kan(h, b, x, y, s, kafa);
   }
   if (top.size) { isabet++; isaret = t; isaretTip = 0; }
   for (const [h, o] of top) {
@@ -241,15 +245,22 @@ function ates() {
       h.oldu = t; vurulan++; isaretTip = 2; if (o.kafa) kafadan++; const p = o.kafa ? 150 : 100; puan += p; olay('+' + p);
       seri = t - sonEleme < 4500 ? seri + 1 : 1; sonEleme = t;
       madalya(seri > 1 ? ['', '', 'İkili eleme', 'Üçlü eleme', 'Dörtlü eleme'][seri] || 'Durdurulamıyor' : o.kafa ? 'Kafadan vuruş' : '');
-      tik(3000, .08, 1.3); ton(150, 60, .22, .5); ton(1250, 1250, .1, .12, 'triangle', .04); ton(1870, 1870, .2, .12, 'triangle', .1); akis(h.no, s);
+      tik(3000, .08, 1.3); ton(150, 60, .22, .5); ton(1250, 1250, .1, .12, 'triangle', .04); ton(1870, 1870, .2, .12, 'triangle', .1); akis(h.ad, s);
     }
   }
   hud();
 }
+// Oyun efekti: vurulan noktadan damlalar saçılır ve söner. Nokta hedefle birlikte hareket eder.
+function kan(h, b, x, y, s, kafa) {
+  const t = simdi(), u = (x - b.x) / b.w, w = (y - b.y) / b.h, o = Math.max(.55, Math.min(1.5, b.h / 230)) * (s.zoom > 1 ? 1.3 : 1), n = s.sac > 1 ? 5 : kafa || s.zoom > 1 ? 18 : 11;
+  if (efekt.length > 170) efekt.splice(0, 40);
+  efekt.push({ tip: 'leke', h, u, w, t, omur: 420, r: (s.sac > 1 ? 8 : 15) * o, a: Math.random() * 6.3 });
+  for (let i = 0; i < n; i++) { const a = -1.571 + (Math.random() - .5) * 4.2, z = (60 + Math.random() * 230) * o; efekt.push({ tip: 'damla', h, u, w, vx: Math.cos(a) * z, vy: Math.sin(a) * z, r: (1.2 + Math.random() * 3) * o, t, omur: 380 + Math.random() * 380, renk: i % 3 ? '#a30d0d' : '#d01c16' }); }
+}
 let bosT = 0;
 function ekle(id, m, sure, azami = 4) { if (!m) return; const k = $(id), d = document.createElement('div'); d.append(...[].concat(m)); k.prepend(d); while (k.children.length > azami) k.lastChild.remove(); setTimeout(() => d.remove(), sure); }
 const olay = m => ekle('olay', m, 950, 3), madalya = m => { if (m) { $('madalya').replaceChildren(); ekle('madalya', m, 1500, 1); } };
-function akis(no, s) { const m = new Image(); m.src = `gorsel/ikon_${s.id}.webp`; m.alt = s.ad; const i = document.createElement('i'); i.textContent = 'Hedef ' + no; ekle('akis', ['Sen', m, i], 4000); }
+function akis(ad, s) { const m = new Image(); m.src = `gorsel/ikon_${s.id}.webp`; m.alt = s.ad; const i = document.createElement('i'); i.textContent = ad; ekle('akis', ['Sen', m, i], 4000); }
 function yaz(id, m) { const e = $(id); if (e.textContent !== String(m)) e.textContent = m; }
 function hud() {
   const s = SILAH[si], n = mermi[si]; yaz('puan', puan); yaz('kalan', dolum ? '--' : n); yaz('tam', '/ ' + s.sarjor); yaz('sad', s.ad);
@@ -266,7 +277,7 @@ function hedefCiz(h, dt, t) {
   const ileri = Math.min(.22, (t - h.tz) / 1000), k = 1 - Math.exp(-dt * 18);
   for (const a of ALAN) h.kutu[a] += (h.son[a] + h.hiz[a] * ileri * (a === 'x' || a === 'y' ? 1 : .5) - h.kutu[a]) * k;
   h.canG += (h.can - h.canG) * (1 - Math.exp(-dt * 7));
-  if (h.oldu && t - h.oldu > 5000) { h.oldu = 0; h.can = h.canG = 100; }
+  if (h.oldu && t - h.oldu > 5000) { h.oldu = 0; h.can = h.canG = h.tam; }
   if (!gorunur(h)) return;
   const b = ekrana(h.kutu); if (b.x > W || b.x + b.w < 0) return;
   const sar = t - h.vur < 110, L = Math.max(7, Math.min(22, Math.min(b.w, b.h) * .16));
@@ -277,10 +288,10 @@ function hedefCiz(h, dt, t) {
   for (let i = 0; i < 6 && etiket.some(e => Math.abs(e.y - y) < 27 && x < e.x + e.en + 8 && e.x < x + en + 8); i++) y += 28;
   etiket.push({ x, y, en });
   if (h.oldu) { yazi('Elendi', x + en / 2, y, 21, '#ffffffcc', 'center'); return; }
-  yazi('Hedef ' + h.no, x, y - 5, 17, '#fff');
+  yazi(h.ad, x, y - 5, 17, '#fff');
   // boyu 1,7 m sayarak kabaca uzaklık
-  if (h.kutu.y > .02 && h.kutu.y + h.kutu.h < .98) yazi(Math.max(1, Math.round(1.7 / (h.kutu.h * (v.videoWidth > v.videoHeight ? .75 : 1.27)))) + ' m', x + en, y - 5, 16, '#ffffffc0', 'right');
-  g.fillStyle = '#000a'; g.fillRect(x - 1, y - 1, en + 2, 8); g.fillStyle = '#fff'; g.fillRect(x, y, en * h.canG / 100, 6); g.fillStyle = h.can > 35 ? '#ff3b30' : '#ff9d2e'; g.fillRect(x, y, en * h.can / 100, 6);
+  if (h.tur === 'person' && h.kutu.y > .02 && h.kutu.y + h.kutu.h < .98) yazi(Math.max(1, Math.round(1.7 / (h.kutu.h * (v.videoWidth > v.videoHeight ? .75 : 1.27)))) + ' m', x + en, y - 5, 16, '#ffffffc0', 'right');
+  g.fillStyle = '#000a'; g.fillRect(x - 1, y - 1, en + 2, 8); g.fillStyle = '#fff'; g.fillRect(x, y, en * h.canG / h.tam, 6); g.fillStyle = h.can > h.tam * .35 ? '#ff3b30' : '#ff9d2e'; g.fillRect(x, y, en * h.can / h.tam, 6);
   g.fillStyle = '#000a'; for (let i = 1; i < 4; i++) g.fillRect(x + en * i / 4 - .75, y, 1.5, 6);
 }
 function nisangah(t) {
@@ -301,7 +312,13 @@ function efektCiz(t) {
     if (e.tip === 'alev') {
       const m = GORSEL[SILAH[si].id]?.namlu, b = SILAH[si].alev * sy.h * (1 - p * .35); if (!m) continue;
       g.save(); g.globalCompositeOperation = 'lighter'; g.translate(sy.x + (m[0] - .5) * sy.h * 4 / 3, sy.y + (m[1] - .5) * sy.h); g.rotate(e.don); g.drawImage(alevler[e.no], -b, -b, b * 2, b * 2); g.restore();
-    } else { g.globalAlpha = (1 - p) * .9; g.strokeStyle = '#ffd84a'; g.lineWidth = 2; g.beginPath(); for (let i = 0; i < 5; i++) { const a = i * 1.257 + e.x, r = 3 + p * 16; g.moveTo(e.x + Math.cos(a) * r * .5, e.y + Math.sin(a) * r * .5); g.lineTo(e.x + Math.cos(a) * r, e.y + Math.sin(a) * r); } g.stroke(); g.globalAlpha = 1; }
+    } else if (e.tip === 'toz') { g.globalAlpha = (1 - p) * .55; g.fillStyle = '#d8d5cf'; g.beginPath(); g.arc(e.x, e.y, 3 + p * 11, 0, 7); g.fill(); g.globalAlpha = 1; }
+    else {
+      const b = ekrana(e.h.kutu), x = b.x + e.u * b.w, y = b.y + e.w * b.h, s = (t - e.t) / 1000; g.globalAlpha = Math.min(1, (1 - p) * 1.8);
+      if (e.tip === 'leke') { g.fillStyle = '#8e0a0a'; const r = e.r * (.55 + Math.sqrt(p) * .6); g.beginPath(); for (let i = 0; i <= 14; i++) { const q = r * (i % 2 ? .5 : .8 + .35 * Math.sin(i * 2.7 + e.a)), a = e.a + i * .4488; g.lineTo(x + Math.cos(a) * q, y + Math.sin(a) * q); } g.fill(); }
+      else { const vy = e.vy + 620 * s; g.strokeStyle = e.renk; g.lineCap = 'round'; g.lineWidth = e.r * 2 * (1 - p * .4); const X = x + e.vx * s, Y = y + e.vy * s + 310 * s * s; g.beginPath(); g.moveTo(X, Y); g.lineTo(X - e.vx * .022, Y - vy * .022); g.stroke(); g.lineCap = 'butt'; }
+      g.globalAlpha = 1;
+    }
   }
   efekt.length = n;
 }

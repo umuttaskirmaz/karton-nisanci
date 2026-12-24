@@ -1,6 +1,6 @@
 # Nişancı AR
 
-Telefon kamerasındaki insanları algılayan AR nişancı oyunu. Görüntü telefondan çıkmaz.
+Telefon kamerasındaki insanları ve hayvanları algılayan AR nişancı oyunu. Görüntü telefondan çıkmaz.
 
 Oyna: https://umuttaskirmaz.github.io/karton-nisanci/
 
