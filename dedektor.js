@@ -8,6 +8,8 @@
       { wasmLoaderPath: 'vision_wasm_internal.js', wasmBinaryPath: 'vision_wasm_internal.wasm' },
       { baseOptions: { modelAssetBuffer: new Uint8Array(model), delegate: 'CPU' },
         runningMode: 'IMAGE', scoreThreshold: 0.33, maxResults: 8, categoryAllowlist: ['person'] });
+    // ilk çalıştırma yavaştır, oyun başlamadan ısıt
+    det.detect(new ImageData(320, 320)); det.detect(new ImageData(320, 320));
   }
   // Kutuları 0..1 aralığında döndürür
   const find = img => det.detect(img).detections.map(d => {
@@ -21,7 +23,7 @@
   onmessage = async e => {
     try {
       if (e.data.model) { await init(e.data.model); postMessage({ ready: true }); }
-      else { const r = e.data.imgs.map(find); e.data.imgs.forEach(i => i.close()); postMessage({ boxes: r }); }
+      else { const t = performance.now(), boxes = find(e.data.img); e.data.img.close(); postMessage({ boxes, sure: performance.now() - t }); }
     } catch (err) { postMessage({ error: String(err && err.message || err) }); }
   };
 })();
